@@ -1,0 +1,230 @@
+name: Android CI - Play Protect Compliant AAB & APK
+
+on:
+  push:
+    branches: [ main, master ]
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compliance-and-test:
+    name: Play Protect Compliance, Lint & Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Run Google Play Protect static compliance checks
+        run: |
+          set -euo pipefail
+          MANIFEST="app/src/main/AndroidManifest.xml"
+
+          echo "Checking manifest permissions..."
+          if grep -Eq 'REQUEST_INSTALL_PACKAGES|QUERY_ALL_PACKAGES|SYSTEM_ALERT_WINDOW|READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE|READ_MEDIA_IMAGES|READ_MEDIA_VIDEO' "$MANIFEST"; then
+            echo "::error::Restricted or broad permission found in $MANIFEST"
+            exit 1
+          fi
+
+          echo "Checking HTTPS-only network security configuration..."
+          grep -q 'android:usesCleartextTraffic="false"' "$MANIFEST" || {
+            echo "::error::android:usesCleartextTraffic=\"false\" is required in $MANIFEST"
+            exit 1
+          }
+          grep -q 'android:networkSecurityConfig="@xml/network_security_config"' "$MANIFEST" || {
+            echo "::error::android:networkSecurityConfig is required in $MANIFEST"
+            exit 1
+          }
+          grep -q 'cleartextTrafficPermitted="false"' app/src/main/res/xml/network_security_config.xml || {
+            echo "::error::cleartextTrafficPermitted=\"false\" is required in network_security_config.xml"
+            exit 1
+          }
+
+          echo "Checking for prohibited Dynamic Code Loading (DCL)..."
+          if grep -rnE 'DexClassLoader|PathClassLoader|InMemoryDexClassLoader|System\.load\(' app/src/main/; then
+            echo "::error::Dynamic Code Loading API detected in app/src/main"
+            exit 1
+          fi
+
+          echo "Checking app title compliance (<= 30 chars)..."
+          APP_TITLE=$(sed -n 's/.*<string name="app_name">\(.*\)<\/string>.*/\1/p' app/src/main/res/values/strings.xml | head -n1)
+          if [ -z "$APP_TITLE" ] || [ "${#APP_TITLE}" -gt 30 ]; then
+            echo "::error::app_name '$APP_TITLE' must be 1..30 characters"
+            exit 1
+          fi
+
+          echo "All Play Protect static compliance checks passed for '$APP_TITLE'."
+
+      - name: Ensure CI debug keystore exists for debug tasks
+        run: |
+          if [ ! -f debug.keystore ]; then
+            keytool -genkeypair -v \
+              -keystore debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+
+      - name: Make gradlew executable
+        run: chmod +x ./gradlew
+
+      - name: Run unit tests and Android Lint
+        run: ./gradlew :app:testDebugUnitTest :app:lintDebug --stacktrace
+
+      - name: Upload Android Lint report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cinevault-lint-report
+          path: app/build/reports/lint-results-debug.html
+          if-no-files-found: ignore
+          retention-days: 14
+
+  build-artifacts:
+    name: Build Signed AAB & APK
+    runs-on: ubuntu-latest
+    needs: compliance-and-test
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Make gradlew executable
+        run: chmod +x ./gradlew
+
+      - name: Ensure CI debug keystore exists
+        run: |
+          if [ ! -f debug.keystore ]; then
+            keytool -genkeypair -v \
+              -keystore debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+
+      - name: Build Debug APK
+        run: ./gradlew :app:assembleDebug --stacktrace
+
+      - name: Upload Debug APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: cinevault-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+          retention-days: 30
+
+      - name: Check release signing secrets availability
+        id: signing_check
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PW: ${{ secrets.STORE_PASSWORD }}
+          KEY_PW: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$STORE_PW" ] && [ -n "$KEY_PW" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Release signing secrets (ANDROID_KEYSTORE_BASE64, STORE_PASSWORD, KEY_PASSWORD) are not yet configured. Add them in GitHub Repository Settings -> Secrets and variables -> Actions to enable Play-Protect-signed Release AAB and APK builds."
+          fi
+
+      - name: Decode upload keystore into runner temp directory
+        if: steps.signing_check.outputs.configured == 'true'
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "${{ runner.temp }}/my-upload-key.jks"
+          chmod 600 "${{ runner.temp }}/my-upload-key.jks"
+
+      - name: Build Signed Release App Bundle (AAB) and Release APK
+        if: steps.signing_check.outputs.configured == 'true'
+        env:
+          KEYSTORE_PATH: ${{ runner.temp }}/my-upload-key.jks
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: ./gradlew :app:bundleRelease :app:assembleRelease --stacktrace
+
+      - name: Verify Release APK & AAB signatures and generate SHA-256 checksums
+        if: steps.signing_check.outputs.configured == 'true'
+        run: |
+          set -euo pipefail
+          BUILD_TOOLS_DIR=$(ls -d "${ANDROID_SDK_ROOT:-$ANDROID_HOME}"/build-tools/* | sort -V | tail -n 1)
+          RELEASE_APK=$(ls app/build/outputs/apk/release/*.apk | head -n 1)
+          RELEASE_AAB=$(ls app/build/outputs/bundle/release/*.aab | head -n 1)
+
+          echo "Verifying APK v2/v3/v4 signature..."
+          "$BUILD_TOOLS_DIR/apksigner" verify --verbose "$RELEASE_APK"
+
+          echo "Verifying AAB jar signature..."
+          jarsigner -verify "$RELEASE_AAB"
+
+          mkdir -p release-checksums
+          sha256sum "$RELEASE_APK" "$RELEASE_AAB" > release-checksums/SHA256SUMS.txt
+          cat release-checksums/SHA256SUMS.txt
+
+      - name: Remove temporary upload keystore
+        if: always()
+        run: rm -f "${{ runner.temp }}/my-upload-key.jks"
+
+      - name: Upload Signed Release App Bundle (AAB)
+        if: steps.signing_check.outputs.configured == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: cinevault-release-aab
+          path: |
+            app/build/outputs/bundle/release/*.aab
+            release-checksums/SHA256SUMS.txt
+          retention-days: 30
+
+      - name: Upload Signed Release APK
+        if: steps.signing_check.outputs.configured == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: cinevault-release-apk
+          path: |
+            app/build/outputs/apk/release/*.apk
+            release-checksums/SHA256SUMS.txt
+          retention-days: 30
+
+      - name: Publish GitHub Release on version tags
+        if: startsWith(github.ref, 'refs/tags/v') && steps.signing_check.outputs.configured == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            app/build/outputs/bundle/release/*.aab
+            app/build/outputs/apk/release/*.apk
+            release-checksums/SHA256SUMS.txt

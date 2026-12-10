@@ -1,0 +1,16 @@
+<resources>
+    <string name="app_name">CineVault</string>
+    <string name="nav_discover">Discover</string>
+    <string name="nav_search">Search</string>
+    <string name="nav_for_you">For You</string>
+    <string name="nav_vault">Vault</string>
+    <string name="action_watch_trailer">Official Trailer</string>
+    <string name="action_open_youtube_trailer">Watch Full Trailer on YouTube</string>
+    <string name="action_write_review">Write a Review</string>
+    <string name="action_edit_review">Edit Your Review</string>
+    <string name="action_retry">Retry</string>
+    <string name="cd_back">Navigate back</string>
+    <string name="cd_toggle_theme">Toggle dark or light theme</string>
+    <string name="cd_refresh">Refresh titles</string>
+    <string name="cd_clear_search">Clear search query</string>
+</resources>

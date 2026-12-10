@@ -1,0 +1,75 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user profile and taste preferences for personalized recommendations.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the user." },
+        "displayName": { "type": "string", "description": "User display name." },
+        "photoUrl": { "type": "string", "description": "Optional avatar photo URL." },
+        "favoriteGenres": { "type": "array", "description": "Bounded list (max 10) of user-selected favorite genres." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "displayName", "favoriteGenres", "createdAt", "updatedAt"]
+    },
+    "WatchHistoryEntry": {
+      "title": "WatchHistoryEntry",
+      "description": "User-authored watch history or watchlist entry used to personalize movie and TV recommendations.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owner." },
+        "mediaId": { "type": "string", "description": "Canonical external media identifier." },
+        "mediaType": { "type": "string", "enum": ["MOVIE", "TV_SHOW"], "description": "Whether the title is a movie or TV show." },
+        "title": { "type": "string", "description": "Title of the movie or TV show." },
+        "posterUrl": { "type": "string", "description": "Optional poster image URL." },
+        "backdropUrl": { "type": "string", "description": "Optional backdrop image URL." },
+        "genres": { "type": "array", "description": "Bounded list (max 10) of genre tags." },
+        "castNames": { "type": "array", "description": "Bounded list (max 15) of cast member names." },
+        "director": { "type": "string", "description": "Optional director or network name." },
+        "releaseYear": { "type": "string", "description": "Release year string." },
+        "status": { "type": "string", "enum": ["WATCHED", "WATCHLIST"], "description": "Watch status." },
+        "userRating": { "type": "integer", "description": "User rating from 0 (unrated) to 5 stars." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "mediaId", "mediaType", "title", "genres", "castNames", "releaseYear", "status", "userRating", "createdAt", "updatedAt"]
+    },
+    "MediaReview": {
+      "title": "MediaReview",
+      "description": "User-submitted review and star rating for a movie or TV show powering the rating breakdown.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the review author." },
+        "authorName": { "type": "string", "description": "Public display name of the reviewer." },
+        "authorPhotoUrl": { "type": "string", "description": "Optional avatar photo URL of the reviewer." },
+        "mediaId": { "type": "string", "description": "Canonical external media identifier." },
+        "mediaType": { "type": "string", "enum": ["MOVIE", "TV_SHOW"], "description": "Media type." },
+        "mediaTitle": { "type": "string", "description": "Title of the movie or TV show." },
+        "rating": { "type": "integer", "description": "Star rating from 1 to 5." },
+        "headline": { "type": "string", "description": "Short review headline." },
+        "body": { "type": "string", "description": "Detailed review body." },
+        "containsSpoilers": { "type": "boolean", "description": "Whether the review contains plot spoilers." },
+        "publicVisible": { "type": "boolean", "description": "Whether the review is publicly visible." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "authorName", "mediaId", "mediaType", "mediaTitle", "rating", "headline", "body", "containsSpoilers", "publicVisible", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private owner-scoped user profile and favorite genres."
+    },
+    "/users/{userId}/watchHistory/{entryId}": {
+      "schema": { "$ref": "#/entities/WatchHistoryEntry" },
+      "description": "Private owner-scoped watch history and watchlist entries powering personalized recommendations."
+    },
+    "/reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/MediaReview" },
+      "description": "Community user reviews and 1-5 star ratings for movies and TV shows."
+    }
+  }
+}

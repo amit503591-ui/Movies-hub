@@ -1,0 +1,6 @@
+{
+  "name": "CineVault",
+  "description": "Movies and TV shows database with official trailers, official watch and download links, live search, cast info, storylines, user reviews with rating breakdowns, dark/light mode, and personalized recommendations based on watch history.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

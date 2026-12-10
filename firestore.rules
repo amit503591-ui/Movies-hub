@@ -1,0 +1,206 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidStringList(listVal, maxItems) {
+      return listVal is list &&
+             listVal.size() <= maxItems &&
+             (listVal.size() == 0 || listVal[0] is string);
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.userId == request.auth.uid &&
+             data.displayName is string &&
+             data.displayName.size() >= 1 &&
+             data.displayName.size() <= 80 &&
+             (!('photoUrl' in data) || data.photoUrl == null || (data.photoUrl is string && data.photoUrl.size() <= 500)) &&
+             isValidStringList(data.favoriteGenres, 10) &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    function isValidWatchEntry(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.userId == request.auth.uid &&
+             isValidId(data.mediaId) &&
+             data.mediaType is string &&
+             data.mediaType in ['MOVIE', 'TV_SHOW'] &&
+             data.title is string &&
+             data.title.size() >= 1 &&
+             data.title.size() <= 200 &&
+             (!('posterUrl' in data) || data.posterUrl == null || (data.posterUrl is string && data.posterUrl.size() <= 1000)) &&
+             (!('backdropUrl' in data) || data.backdropUrl == null || (data.backdropUrl is string && data.backdropUrl.size() <= 1000)) &&
+             isValidStringList(data.genres, 10) &&
+             isValidStringList(data.castNames, 15) &&
+             (!('director' in data) || data.director == null || (data.director is string && data.director.size() <= 120)) &&
+             data.releaseYear is string &&
+             data.releaseYear.size() <= 16 &&
+             data.status is string &&
+             data.status in ['WATCHED', 'WATCHLIST'] &&
+             data.userRating is int &&
+             data.userRating >= 0 &&
+             data.userRating <= 5 &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    function isValidReview(data) {
+      return data.userId is string &&
+             data.userId == request.auth.uid &&
+             data.authorName is string &&
+             data.authorName.size() >= 1 &&
+             data.authorName.size() <= 80 &&
+             (!('authorPhotoUrl' in data) || data.authorPhotoUrl == null || (data.authorPhotoUrl is string && data.authorPhotoUrl.size() <= 500)) &&
+             isValidId(data.mediaId) &&
+             data.mediaType is string &&
+             data.mediaType in ['MOVIE', 'TV_SHOW'] &&
+             data.mediaTitle is string &&
+             data.mediaTitle.size() >= 1 &&
+             data.mediaTitle.size() <= 200 &&
+             data.rating is int &&
+             data.rating >= 1 &&
+             data.rating <= 5 &&
+             data.headline is string &&
+             data.headline.size() >= 1 &&
+             data.headline.size() <= 120 &&
+             data.body is string &&
+             data.body.size() >= 1 &&
+             data.body.size() <= 1500 &&
+             data.containsSpoilers is bool &&
+             data.publicVisible is bool &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming(), userId) &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'favoriteGenres', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'photoUrl', 'favoriteGenres', 'createdAt', 'updatedAt']);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'favoriteGenres', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      match /watchHistory/{entryId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(entryId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(entryId) &&
+                         isValidWatchEntry(incoming(), userId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'mediaId', 'mediaType', 'title', 'genres',
+                           'castNames', 'releaseYear', 'status', 'userRating',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'mediaId', 'mediaType', 'title', 'posterUrl',
+                           'backdropUrl', 'genres', 'castNames', 'director',
+                           'releaseYear', 'status', 'userRating', 'createdAt', 'updatedAt'
+                         ]);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(entryId) &&
+                         isValidWatchEntry(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().mediaId == existing().mediaId &&
+                         incoming().mediaType == existing().mediaType &&
+                         incoming().createdAt == existing().createdAt &&
+                         (
+                           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'userRating', 'updatedAt']) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'title', 'posterUrl', 'backdropUrl', 'genres',
+                             'castNames', 'director', 'releaseYear',
+                             'status', 'userRating', 'updatedAt'
+                           ])
+                         );
+
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(entryId);
+      }
+    }
+
+    match /reviews/{reviewId} {
+      allow get: if isSignedIn() &&
+                    isValidId(reviewId) &&
+                    (existing().userId == request.auth.uid || existing().publicVisible == true);
+
+      allow list: if isSignedIn() &&
+                     (existing().userId == request.auth.uid || existing().publicVisible == true);
+
+      allow create: if isSignedIn() &&
+                       isValidId(reviewId) &&
+                       isValidReview(incoming()) &&
+                       incoming().keys().hasAll([
+                         'userId', 'authorName', 'mediaId', 'mediaType', 'mediaTitle',
+                         'rating', 'headline', 'body', 'containsSpoilers',
+                         'publicVisible', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'authorName', 'authorPhotoUrl', 'mediaId', 'mediaType',
+                         'mediaTitle', 'rating', 'headline', 'body', 'containsSpoilers',
+                         'publicVisible', 'createdAt', 'updatedAt'
+                       ]);
+
+      allow update: if isSignedIn() &&
+                       isValidId(reviewId) &&
+                       isValidReview(incoming()) &&
+                       existing().userId == request.auth.uid &&
+                       incoming().userId == existing().userId &&
+                       incoming().mediaId == existing().mediaId &&
+                       incoming().mediaType == existing().mediaType &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'authorName', 'authorPhotoUrl', 'rating', 'headline',
+                         'body', 'containsSpoilers', 'publicVisible', 'updatedAt'
+                       ]);
+
+      allow delete: if isSignedIn() &&
+                       isValidId(reviewId) &&
+                       existing().userId == request.auth.uid;
+    }
+  }
+}
