@@ -86,9 +86,12 @@ import com.example.model.WatchStatus
 import com.example.ui.DetailUiState
 import com.example.ui.UiState
 import com.example.ui.components.EditorialSectionHeader
+import com.example.ui.components.IframeStreamDialog
+import com.example.ui.components.InlineIframeStreamCard
 import com.example.ui.components.RatingBreakdownCard
 import com.example.ui.components.TrailerPlayerDialog
 import com.example.ui.components.openExternalUrl
+import com.example.ui.theme.MatchEmerald
 import com.example.ui.theme.StarGold
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -108,6 +111,7 @@ fun MediaDetailScreen(
 ) {
     val context = LocalContext.current
     var showTrailerDialog by remember { mutableStateOf(false) }
+    var showIframeDialog by remember { mutableStateOf(false) }
     var showReviewDialog by remember { mutableStateOf(false) }
 
     val media = detailState.media
@@ -306,34 +310,78 @@ fun MediaDetailScreen(
                             Spacer(modifier = Modifier.height(16.dp))
                         }
 
-                        // Official Trailer Button
-                        Button(
-                            onClick = { showTrailerDialog = true },
-                            shape = RoundedCornerShape(16.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.primary,
-                                contentColor = MaterialTheme.colorScheme.onPrimary,
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(52.dp)
-                                .testTag("detail_trailer_button"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.PlayArrow,
-                                contentDescription = null,
-                                modifier = Modifier.size(22.dp),
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = if (!media.officialTrailerStreamUrl.isNullOrBlank()) {
-                                    "Play Official Trailer"
-                                } else {
-                                    "Watch Official Trailer"
-                                },
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                            )
+                        // Primary Action Button: Stream Free (Iframe) if available, otherwise Official Trailer
+                        if (!media.iframeEmbedUrl.isNullOrBlank()) {
+                            Button(
+                                onClick = { showIframeDialog = true },
+                                shape = RoundedCornerShape(16.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.tertiary,
+                                    contentColor = MaterialTheme.colorScheme.onTertiary,
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(52.dp)
+                                    .testTag("detail_stream_iframe_button"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.PlayArrow,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "Stream Free in App (Iframe)",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(10.dp))
+                            OutlinedButton(
+                                onClick = { showTrailerDialog = true },
+                                shape = RoundedCornerShape(16.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("detail_trailer_button"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.PlayArrow,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(text = "Watch Official Trailer / YouTube")
+                            }
+                        } else {
+                            Button(
+                                onClick = { showTrailerDialog = true },
+                                shape = RoundedCornerShape(16.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.primary,
+                                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(52.dp)
+                                    .testTag("detail_trailer_button"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.PlayArrow,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = if (!media.officialTrailerStreamUrl.isNullOrBlank()) {
+                                        "Play Official Trailer"
+                                    } else {
+                                        "Watch Official Trailer"
+                                    },
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
                         }
 
                         Spacer(modifier = Modifier.height(10.dp))
@@ -409,13 +457,38 @@ fun MediaDetailScreen(
                     }
                 }
 
-                // Official Watch & Download Links Section
+                // Embedded Free Iframe Stream Player Section
+                val embedUrl = media.iframeEmbedUrl
+                if (!embedUrl.isNullOrBlank()) {
+                    item {
+                        val freeDlUrl = media.officialWatchLinks
+                            .firstOrNull { it.isFree && it.isDirectDownload }?.url
+                            ?: media.officialWatchLinks.firstOrNull { it.isFree }?.url
+                        Column(modifier = Modifier.padding(horizontal = 20.dp)) {
+                            EditorialSectionHeader(
+                                title = "In-App Free Stream Player",
+                                subtitle = "Watch directly via sandboxed HTTPS iframe or download free",
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+                            InlineIframeStreamCard(
+                                title = media.title,
+                                embedUrl = embedUrl,
+                                freeDownloadUrl = freeDlUrl,
+                                sourceLabel = media.freeSourceBadge ?: "Free Stream · Verified Source",
+                                onExpandDialog = { showIframeDialog = true },
+                            )
+                            Spacer(modifier = Modifier.height(24.dp))
+                        }
+                    }
+                }
+
+                // Official & Free Watch / Download Links Section
                 if (media.officialWatchLinks.isNotEmpty()) {
                     item {
                         Column(modifier = Modifier.padding(horizontal = 20.dp)) {
                             EditorialSectionHeader(
-                                title = "Official Watch & Download",
-                                subtitle = "Verified legal streaming & download destinations",
+                                title = "Free & Official Watch / Download",
+                                subtitle = "Verified legal streaming & free archival download links",
                             )
                             Spacer(modifier = Modifier.height(10.dp))
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -618,6 +691,19 @@ fun MediaDetailScreen(
         )
     }
 
+    if (showIframeDialog && media != null && !media.iframeEmbedUrl.isNullOrBlank()) {
+        val freeDlUrl = media.officialWatchLinks
+            .firstOrNull { it.isFree && it.isDirectDownload }?.url
+            ?: media.officialWatchLinks.firstOrNull { it.isFree }?.url
+        IframeStreamDialog(
+            title = media.title,
+            embedUrl = media.iframeEmbedUrl,
+            freeDownloadUrl = freeDlUrl,
+            sourceLabel = media.freeSourceBadge ?: "Free Stream · Verified Source",
+            onDismiss = { showIframeDialog = false },
+        )
+    }
+
     if (showReviewDialog && media != null) {
         ReviewComposerDialog(
             mediaTitle = media.title,
@@ -660,28 +746,54 @@ private fun OfficialWatchLinkCard(
                 modifier = Modifier
                     .size(42.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(MaterialTheme.colorScheme.primaryContainer),
+                    .background(
+                        if (link.isFree) MatchEmerald.copy(alpha = 0.16f)
+                        else MaterialTheme.colorScheme.primaryContainer
+                    ),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    imageVector = if (link.supportsDownload) Icons.Filled.Download else Icons.AutoMirrored.Filled.OpenInNew,
+                    imageVector = if (link.supportsDownload || link.isDirectDownload) Icons.Filled.Download else Icons.AutoMirrored.Filled.OpenInNew,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    tint = if (link.isFree) MatchEmerald else MaterialTheme.colorScheme.onPrimaryContainer,
                     modifier = Modifier.size(20.dp),
                 )
             }
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = link.label,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f, fill = false),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (link.isFree) {
+                        Surface(
+                            color = MatchEmerald.copy(alpha = 0.18f),
+                            shape = RoundedCornerShape(6.dp),
+                        ) {
+                            Text(
+                                text = if (link.isDirectDownload) "FREE DL" else "FREE",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MatchEmerald,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+                }
                 Text(
-                    text = link.label,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = if (link.supportsDownload) {
-                        "${link.provider} · Official Stream / Download"
-                    } else {
-                        "${link.provider} · Official Guide"
+                    text = when {
+                        link.isFree && link.isDirectDownload -> "${link.provider} · Free Stream / Direct Download"
+                        link.isFree -> "${link.provider} · Free Legal Source"
+                        link.supportsDownload -> "${link.provider} · Official Stream / Download"
+                        else -> "${link.provider} · Official Guide"
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -690,7 +802,7 @@ private fun OfficialWatchLinkCard(
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.OpenInNew,
                 contentDescription = "Open ${link.provider}",
-                tint = MaterialTheme.colorScheme.primary,
+                tint = if (link.isFree) MatchEmerald else MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(18.dp),
             )
         }

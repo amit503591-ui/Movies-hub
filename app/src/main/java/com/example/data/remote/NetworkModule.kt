@@ -10,6 +10,7 @@ import java.util.concurrent.TimeUnit
 
 object NetworkModule {
     private val moshi: Moshi = Moshi.Builder()
+        .add(ArchiveMultiStringAdapter())
         .addLast(KotlinJsonAdapterFactory())
         .build()
 
@@ -51,5 +52,14 @@ object NetworkModule {
             .addConverterFactory(MoshiConverterFactory.create(moshi))
             .build()
             .create(WikipediaCastApi::class.java)
+    }
+
+    val archiveOrgApi: ArchiveOrgApi by lazy {
+        Retrofit.Builder()
+            .baseUrl("https://archive.org/")
+            .client(okHttpClient)
+            .addConverterFactory(MoshiConverterFactory.create(moshi))
+            .build()
+            .create(ArchiveOrgApi::class.java)
     }
 }

@@ -2,6 +2,8 @@ package com.example.data
 
 import android.net.Uri
 import android.util.Log
+import com.example.data.remote.ArchiveDocDto
+import com.example.data.remote.ArchiveOrgApi
 import com.example.data.remote.ItunesMovieApi
 import com.example.data.remote.ItunesMovieDto
 import com.example.data.remote.NetworkModule
@@ -20,15 +22,18 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import java.util.Calendar
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
 class MediaCatalogRepository(
     private val tvMazeApi: TvMazeApi = NetworkModule.tvMazeApi,
     private val itunesApi: ItunesMovieApi = NetworkModule.itunesMovieApi,
     private val wikipediaApi: WikipediaCastApi = NetworkModule.wikipediaCastApi,
+    private val archiveOrgApi: ArchiveOrgApi = NetworkModule.archiveOrgApi,
 ) {
     private val mediaCache = ConcurrentHashMap<String, MediaItem>()
     private val castCache = ConcurrentHashMap<String, List<CastMember>>()
+    private val archiveMetadataCache = ConcurrentHashMap<String, List<WatchLink>>()
 
     data class DiscoveryFeed(
         val featured: MediaItem?,
@@ -36,6 +41,8 @@ class MediaCatalogRepository(
         val popularByYear: Map<String, List<MediaItem>>,
         val availableYears: List<String>,
         val allTimePopular: List<MediaItem>,
+        val indianCinema: List<MediaItem> = emptyList(),
+        val freeToStream: List<MediaItem> = emptyList(),
         val allFetched: List<MediaItem>,
     )
 
@@ -45,11 +52,17 @@ class MediaCatalogRepository(
             val recentYears = (0..4).map { (currentYear - it).toString() }
             val classicQueries = listOf("blockbuster", "oscar", "action", "sci-fi", "thriller", "comedy", "horror", "animation")
 
-            // Seed multiple world storefronts so multiple languages are immediately populated
+            // Seed multiple world storefronts with rich Indian language coverage
             val regionalSeeds = listOf(
                 Triple("hindi", "IN", "Hindi"),
+                Triple("bollywood", "IN", "Hindi"),
                 Triple("tamil", "IN", "Tamil"),
                 Triple("telugu", "IN", "Telugu"),
+                Triple("malayalam", "IN", "Malayalam"),
+                Triple("kannada", "IN", "Kannada"),
+                Triple("bengali", "IN", "Bengali"),
+                Triple("marathi", "IN", "Marathi"),
+                Triple("punjabi", "IN", "Punjabi"),
                 Triple("korean", "KR", "Korean"),
                 Triple("anime", "JP", "Japanese"),
                 Triple("spanish", "ES", "Spanish"),
@@ -136,17 +149,44 @@ class MediaCatalogRepository(
                 }
             }
 
+            val indianShowsDeferred = async {
+                val indianQueries = listOf("hindi", "indian", "sacred games", "mirzapur", "panchayat", "scam", "mahabharat", "ramayan")
+                indianQueries.map { q ->
+                    async {
+                        runCatching {
+                            tvMazeApi.searchShows(query = q)
+                                .mapNotNull { it.show?.toMediaItem() }
+                                .map { show ->
+                                    if (show.language.equals("English", ignoreCase = true) && q in listOf("hindi", "indian", "sacred games", "mirzapur", "panchayat", "mahabharat", "ramayan")) {
+                                        show.copy(region = "India", language = "Hindi")
+                                    } else {
+                                        show
+                                    }
+                                }
+                                .take(10)
+                        }.getOrDefault(emptyList())
+                    }
+                }.awaitAll().flatten().distinctBy { it.id }
+            }
+
+            val archiveIndianDeferred = async {
+                fetchArchiveIndianClassics()
+            }
+
             val movies = (usMovieDeferreds.awaitAll().flatten() + regionalMovieDeferreds.awaitAll().flatten())
                 .groupBy { it.id }
                 .values
                 .map { duplicates -> duplicates.maxBy { it.popularityScore } }
 
-            val shows = (recentShowsDeferred.await() + catalogShowsDeferred.await())
+            val shows = (recentShowsDeferred.await() + catalogShowsDeferred.await() + indianShowsDeferred.await())
                 .groupBy { it.id }
                 .values
                 .map { duplicates -> duplicates.maxBy { it.popularityScore } }
 
-            val allItems = (movies + shows).distinctBy { it.id }
+            val seededIndian = IndianCatalogSeeds.allItems()
+            val liveArchiveIndian = archiveIndianDeferred.await()
+
+            val allItems = (seededIndian + liveArchiveIndian + movies + shows).distinctBy { it.id }
             allItems.forEach { cacheItem(it) }
 
             buildDiscoveryFeed(allItems, currentYear)
@@ -339,12 +379,32 @@ class MediaCatalogRepository(
         } ?: newLaunches.firstOrNull()
             ?: allTimePopular.firstOrNull()
 
+        val indianCinema = allItems
+            .filter { CatalogTaxonomy.isIndianItem(it) }
+            .sortedWith(
+                compareByDescending<MediaItem> { it.iframeEmbedUrl != null }
+                    .thenByDescending { it.releaseDateIso ?: "${it.releaseYear}-01-01" }
+                    .thenByDescending { it.popularityScore }
+            )
+            .take(50)
+
+        val freeToStream = allItems
+            .filter { !it.iframeEmbedUrl.isNullOrBlank() || it.officialWatchLinks.any { link -> link.isFree } }
+            .sortedWith(
+                compareByDescending<MediaItem> { !it.iframeEmbedUrl.isNullOrBlank() }
+                    .thenByDescending { CatalogTaxonomy.isIndianItem(it) }
+                    .thenByDescending { it.popularityScore }
+            )
+            .take(40)
+
         return DiscoveryFeed(
             featured = featured,
             newLaunches = newLaunches,
             popularByYear = groupedByYear,
             availableYears = availableYears,
             allTimePopular = allTimePopular,
+            indianCinema = indianCinema,
+            freeToStream = freeToStream,
             allFetched = allItems,
         )
     }
@@ -423,8 +483,18 @@ class MediaCatalogRepository(
                 }
             }
 
+            val archiveDeferred = async {
+                if (trimmed.isEmpty() && isAllLang) return@async emptyList()
+                searchArchiveVideos(
+                    query = trimmed.ifBlank { effectiveTerm },
+                    languageHint = if (isAllLang) "Hindi" else language,
+                    mediaTypeFilter = filterType,
+                )
+            }
+
             val fetchedMovies = movieDeferreds.awaitAll().flatten().distinctBy { it.id }
             val fetchedShows = showsDeferred.await().distinctBy { it.id }
+            val fetchedArchive = archiveDeferred.await().distinctBy { it.id }
             val cachedMatches = mediaCache.values.filter { item ->
                 val matchesType = filterType == null || item.type == filterType
                 val matchesQuery = trimmed.isEmpty() ||
@@ -438,7 +508,8 @@ class MediaCatalogRepository(
                 matchesType && matchesQuery && matchesLang && matchesGen
             }
 
-            val liveCombined = interleaveLists(fetchedMovies, fetchedShows).distinctBy { it.id }
+            val liveCombined = (fetchedArchive + interleaveLists(fetchedMovies, fetchedShows))
+                .distinctBy { it.id }
             liveCombined.forEach { cacheItem(it) }
 
             val strictlyFilteredLive = liveCombined.filter { item ->
@@ -459,7 +530,7 @@ class MediaCatalogRepository(
                     }
                 }
 
-            combined.take(40)
+            combined.take(45)
         }
     }
 
@@ -492,19 +563,30 @@ class MediaCatalogRepository(
     suspend fun getMediaDetailWithCast(mediaId: String): MediaItem? = withContext(Dispatchers.IO) {
         val base = mediaCache[mediaId] ?: fetchSingleById(mediaId) ?: return@withContext null
         val cachedCast = castCache[mediaId]
-        if (cachedCast != null && cachedCast.isNotEmpty()) {
-            return@withContext base.copy(cast = cachedCast)
+
+        val resolvedBase = if (base.id.startsWith("archive_")) {
+            enrichArchiveDownloadLinks(base)
+        } else {
+            attachMatchingArchiveEmbedIfAvailable(base)
         }
 
-        val fetchedCast = when (base.type) {
-            MediaType.TV_SHOW -> fetchTvMazeCast(base.externalId)
-            MediaType.MOVIE -> fetchWikipediaMovieCast(base.title, base.releaseYear, base.directorOrNetwork)
+        if (cachedCast != null && cachedCast.isNotEmpty()) {
+            return@withContext resolvedBase.copy(cast = cachedCast).also { cacheItem(it) }
+        }
+
+        val fetchedCast = when (resolvedBase.type) {
+            MediaType.TV_SHOW -> fetchTvMazeCast(resolvedBase.externalId)
+            MediaType.MOVIE -> fetchWikipediaMovieCast(
+                resolvedBase.title,
+                resolvedBase.releaseYear,
+                resolvedBase.directorOrNetwork,
+            )
         }
 
         if (fetchedCast.isNotEmpty()) {
             castCache[mediaId] = fetchedCast
         }
-        val enriched = base.copy(cast = fetchedCast.ifEmpty { base.cast })
+        val enriched = resolvedBase.copy(cast = fetchedCast.ifEmpty { resolvedBase.cast })
         cacheItem(enriched)
         enriched
     }
@@ -512,6 +594,18 @@ class MediaCatalogRepository(
     private suspend fun fetchSingleById(mediaId: String): MediaItem? {
         return try {
             when {
+                mediaId.startsWith("archive_") -> {
+                    val identifier = mediaId.removePrefix("archive_")
+                    val seeded = IndianCatalogSeeds.allItems().firstOrNull { it.id == mediaId }
+                    if (seeded != null) {
+                        seeded.also { cacheItem(it) }
+                    } else {
+                        archiveOrgApi.getMetadata(identifier).metadata?.toMediaItem(
+                            fallbackIdentifier = identifier,
+                            languageHint = "Hindi",
+                        )?.also { cacheItem(it) }
+                    }
+                }
                 mediaId.startsWith("tv_") -> {
                     val id = mediaId.removePrefix("tv_").toIntOrNull() ?: return null
                     tvMazeApi.getShowById(id).toMediaItem().also { cacheItem(it) }
@@ -520,7 +614,7 @@ class MediaCatalogRepository(
                     val trackId = mediaId.removePrefix("movie_")
                     itunesApi.lookupMovie(trackId).results.firstOrNull()?.toMediaItem()?.also { cacheItem(it) }
                 }
-                else -> null
+                else -> IndianCatalogSeeds.allItems().firstOrNull { it.id == mediaId }?.also { cacheItem(it) }
             }
         } catch (e: CancellationException) {
             throw e
@@ -528,6 +622,255 @@ class MediaCatalogRepository(
             Log.w(TAG, "Single media fetch failed for $mediaId: ${e.message}")
             null
         }
+    }
+
+    private suspend fun enrichArchiveDownloadLinks(item: MediaItem): MediaItem {
+        val identifier = item.externalId
+        val cachedLinks = archiveMetadataCache[identifier]
+        if (cachedLinks != null) {
+            return item.copy(officialWatchLinks = (cachedLinks + item.officialWatchLinks).distinctBy { it.url })
+        }
+        return try {
+            val metadata = archiveOrgApi.getMetadata(identifier)
+            val directMp4Links = metadata.files
+                .filter { file ->
+                    val name = file.name.orEmpty().lowercase(Locale.US)
+                    val format = file.format.orEmpty().lowercase(Locale.US)
+                    (name.endsWith(".mp4") || format.contains("mpeg4") || format.contains("h.264")) &&
+                        !name.contains(".ia.")
+                }
+                .take(3)
+                .mapIndexed { idx, file ->
+                    val rawName = file.name.orEmpty()
+                    val encodedName = rawName.split("/").joinToString("/") { Uri.encode(it) }
+                    val sizeMb = file.size?.toLongOrNull()?.let { bytes ->
+                        val mb = bytes / (1024L * 1024L)
+                        if (mb > 0) " (${mb} MB)" else ""
+                    }.orEmpty()
+                    val suffix = if (idx == 0) "" else " · Part ${idx + 1}"
+                    WatchLink(
+                        label = "Direct Free MP4 Download$suffix$sizeMb",
+                        provider = "Internet Archive",
+                        url = "https://archive.org/download/$identifier/$encodedName",
+                        supportsDownload = true,
+                        isFree = true,
+                        isDirectDownload = true,
+                    )
+                }
+            archiveMetadataCache[identifier] = directMp4Links
+            item.copy(
+                officialWatchLinks = (directMp4Links + item.officialWatchLinks).distinctBy { it.url },
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Archive metadata lookup skipped for $identifier: ${e.message}")
+            item
+        }
+    }
+
+    private suspend fun attachMatchingArchiveEmbedIfAvailable(item: MediaItem): MediaItem {
+        if (!item.iframeEmbedUrl.isNullOrBlank()) return item
+        if (!CatalogTaxonomy.isIndianItem(item)) return item
+        return try {
+            val cleanTitle = item.title.replace(Regex("[^a-zA-Z0-9 ]"), " ").trim()
+            if (cleanTitle.length < 3) return item
+            val query = "mediatype:movies AND title:(\"$cleanTitle\") AND (subject:(indian OR hindi OR tamil OR telugu OR bengali OR india) OR collection:(feature_films))"
+            val match = archiveOrgApi.searchMovies(query = query, rows = 3)
+                .response?.docs.orEmpty()
+                .firstOrNull { doc ->
+                    val docTitle = doc.title?.firstOrEmpty().orEmpty()
+                    !doc.identifier.isNullOrBlank() &&
+                        docTitle.contains(cleanTitle, ignoreCase = true)
+                } ?: return item
+            val id = match.identifier ?: return item
+            val embedUrl = "https://archive.org/embed/$id"
+            val detailsUrl = "https://archive.org/details/$id"
+            val freeLink = WatchLink(
+                label = "Free Stream & Download (Archive.org)",
+                provider = "Internet Archive",
+                url = detailsUrl,
+                supportsDownload = true,
+                isFree = true,
+                isDirectDownload = true,
+            )
+            item.copy(
+                iframeEmbedUrl = embedUrl,
+                freeSourceBadge = "Free Stream · Archive.org",
+                officialWatchLinks = (listOf(freeLink) + item.officialWatchLinks).distinctBy { it.url },
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            item
+        }
+    }
+
+    private suspend fun fetchArchiveIndianClassics(): List<MediaItem> = coroutineScope {
+        val queries = listOf(
+            "mediatype:movies AND (subject:(\"India Public Domain\" OR \"Films Division\" OR \"hindi movie\" OR \"bollywood classic\" OR \"indian cinema\")) AND NOT format:Torrent",
+            "mediatype:movies AND (title:(bengali OR tamil OR telugu OR malayalam OR marathi) AND (classic OR film OR movie))",
+        )
+        queries.map { q ->
+            async {
+                try {
+                    archiveOrgApi.searchMovies(query = q, rows = 14)
+                        .response?.docs.orEmpty()
+                        .mapNotNull { it.toMediaItem(languageHint = "Hindi") }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, "Archive.org Indian classics fetch skipped: ${e.message}")
+                    emptyList()
+                }
+            }
+        }.awaitAll().flatten().distinctBy { it.id }.take(20)
+    }
+
+    private suspend fun searchArchiveVideos(
+        query: String,
+        languageHint: String,
+        mediaTypeFilter: MediaType?,
+    ): List<MediaItem> {
+        val sanitized = query.replace(Regex("[^a-zA-Z0-9 ]"), " ").trim()
+        if (sanitized.length < 2) return emptyList()
+        return try {
+            val archiveQuery = "mediatype:movies AND title:($sanitized)"
+            archiveOrgApi.searchMovies(query = archiveQuery, rows = 10)
+                .response?.docs.orEmpty()
+                .mapNotNull { doc ->
+                    doc.toMediaItem(languageHint = languageHint)?.let { item ->
+                        if (mediaTypeFilter == null || item.type == mediaTypeFilter) item else null
+                    }
+                }
+                .take(8)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Archive.org live search failed for '$query': ${e.message}")
+            emptyList()
+        }
+    }
+
+    private fun ArchiveDocDto.toMediaItem(
+        fallbackIdentifier: String? = null,
+        languageHint: String = "Hindi",
+    ): MediaItem? {
+        val rawId = (identifier ?: fallbackIdentifier)?.trim().orEmpty()
+        if (rawId.isBlank() || !SAFE_ARCHIVE_ID_REGEX.matches(rawId)) return null
+        val idStr = rawId
+        val rawTitle = title?.firstOrEmpty()?.trim()?.takeIf { it.isNotBlank() } ?: return null
+        val lowerTitle = rawTitle.lowercase(Locale.US)
+        if (lowerTitle.length < 2) return null
+
+        val rawDesc = stripHtml(description?.joined(limit = 3))
+            .ifBlank { "Free archival video available to stream in-app via Internet Archive and download legally when permitted." }
+        val yearStr = (year?.firstOrEmpty() ?: date?.firstOrEmpty()?.take(4))
+            ?.filter { it.isDigit() }
+            ?.take(4)
+            .orEmpty()
+        val combinedMeta = "$rawTitle $rawDesc ${subject?.joined(limit = 6).orEmpty()} ${language?.joined(limit = 3).orEmpty()}".lowercase(Locale.US)
+        val inferredLang = when {
+            combinedMeta.contains("tamil") -> "Tamil"
+            combinedMeta.contains("telugu") -> "Telugu"
+            combinedMeta.contains("malayalam") -> "Malayalam"
+            combinedMeta.contains("kannada") -> "Kannada"
+            combinedMeta.contains("bengali") || combinedMeta.contains("bangla") -> "Bengali"
+            combinedMeta.contains("marathi") -> "Marathi"
+            combinedMeta.contains("punjabi") -> "Punjabi"
+            combinedMeta.contains("gujarati") -> "Gujarati"
+            combinedMeta.contains("hindi") || combinedMeta.contains("bollywood") -> "Hindi"
+            languageHint.isNotBlank() && !languageHint.equals("All", ignoreCase = true) -> languageHint
+            else -> "English"
+        }
+        val isSeries = combinedMeta.contains("tv series") ||
+            combinedMeta.contains("doordarshan") ||
+            combinedMeta.contains("episode") ||
+            combinedMeta.contains("serial")
+        val isIndian = inferredLang in CatalogTaxonomy.INDIAN_LANGUAGES ||
+            combinedMeta.contains("india") ||
+            combinedMeta.contains("bollywood") ||
+            combinedMeta.contains("doordarshan") ||
+            combinedMeta.contains("films division")
+
+        val genres = buildList {
+            add("Classic")
+            if (combinedMeta.contains("documentary") || combinedMeta.contains("films division")) add("Documentary")
+            if (combinedMeta.contains("comedy")) add("Comedy")
+            if (combinedMeta.contains("horror") || combinedMeta.contains("ghost")) add("Horror")
+            if (combinedMeta.contains("romance") || combinedMeta.contains("love")) add("Romance")
+            if (combinedMeta.contains("mythology") || combinedMeta.contains("ramayan") || combinedMeta.contains("mahabharat")) add("Mythology")
+            if (combinedMeta.contains("action")) add("Action")
+            if (size == 1) add("Drama")
+        }.distinct()
+
+        val encodedQuery = Uri.encode("$rawTitle $yearStr full movie")
+        val encodedTitle = Uri.encode(rawTitle)
+        val detailsUrl = "https://archive.org/details/$idStr"
+        val embedUrl = "https://archive.org/embed/$idStr"
+        val posterUrl = "https://archive.org/services/img/$idStr"
+        val dlCount = downloads ?: 100L
+        val score = (88.0 + (kotlin.math.log10(dlCount.coerceAtLeast(10L).toDouble()) * 8.0)).coerceAtMost(135.0)
+
+        val watchLinks = buildList {
+            add(
+                WatchLink(
+                    label = "Free Stream & Download (Archive.org)",
+                    provider = "Internet Archive",
+                    url = detailsUrl,
+                    supportsDownload = true,
+                    isFree = true,
+                    isDirectDownload = true,
+                )
+            )
+            if (isIndian) {
+                add(
+                    WatchLink(
+                        label = "Browse Free Indian Shows on WAVES",
+                        provider = "Prasar Bharati · WAVES",
+                        url = "https://www.wavespb.com/",
+                        supportsDownload = false,
+                        isFree = true,
+                    )
+                )
+                add(
+                    WatchLink(
+                        label = "Find Official Indian Streaming",
+                        provider = "JustWatch India",
+                        url = "https://www.justwatch.com/in/search?q=$encodedTitle",
+                        supportsDownload = true,
+                        isFree = false,
+                    )
+                )
+            }
+        }
+
+        return MediaItem(
+            id = "archive_$idStr",
+            externalId = idStr,
+            type = if (isSeries) MediaType.TV_SHOW else MediaType.MOVIE,
+            title = rawTitle.take(100),
+            releaseYear = yearStr,
+            runtimeMinutes = null,
+            contentRating = inferredLang,
+            externalRating = null,
+            genres = genres,
+            storyline = rawDesc.take(650),
+            posterUrl = posterUrl,
+            backdropUrl = posterUrl,
+            directorOrNetwork = creator?.firstOrEmpty()?.takeIf { it.isNotBlank() } ?: "Internet Archive",
+            officialTrailerStreamUrl = null,
+            officialTrailerYoutubeUrl = "https://www.youtube.com/results?search_query=$encodedQuery",
+            iframeEmbedUrl = embedUrl,
+            freeSourceBadge = "Free Stream · Archive.org",
+            officialWatchLinks = watchLinks,
+            cast = emptyList(),
+            statusLabel = "Free Stream · Archive.org",
+            releaseDateIso = if (yearStr.length == 4) "$yearStr-01-01" else null,
+            popularityScore = score,
+            language = inferredLang,
+            region = if (isIndian) "India" else null,
+        )
     }
 
     private suspend fun fetchTvMazeCast(externalId: String): List<CastMember> {
@@ -678,6 +1021,16 @@ class MediaCatalogRepository(
         val encodedQuery = Uri.encode("$name $year official trailer")
         val encodedTitle = Uri.encode(name)
 
+        val inferredLanguage = inferLanguage(
+            hint = languageHint,
+            genreText = primaryGenreName.orEmpty(),
+            titleText = name,
+            descriptionText = storylineText,
+        )
+        val isIndian = inferredLanguage in CatalogTaxonomy.INDIAN_LANGUAGES ||
+            primaryGenreName.orEmpty().contains("Bollywood", ignoreCase = true) ||
+            primaryGenreName.orEmpty().contains("Indian", ignoreCase = true)
+
         val watchLinks = buildList {
             if (!trackViewUrl.isNullOrBlank()) {
                 add(
@@ -689,11 +1042,31 @@ class MediaCatalogRepository(
                     )
                 )
             }
+            if (isIndian) {
+                add(
+                    WatchLink(
+                        label = "Check Free Indian Streams on MX Player",
+                        provider = "MX Player",
+                        url = "https://www.mxplayer.in/",
+                        supportsDownload = true,
+                        isFree = true,
+                    )
+                )
+                add(
+                    WatchLink(
+                        label = "Find Free Official Full Movie on YouTube",
+                        provider = "YouTube Official",
+                        url = "https://www.youtube.com/results?search_query=${Uri.encode("$name full movie official")}",
+                        supportsDownload = false,
+                        isFree = true,
+                    )
+                )
+            }
             add(
                 WatchLink(
-                    label = "Find Official Streaming & Download",
-                    provider = "JustWatch",
-                    url = "https://www.justwatch.com/us/search?q=$encodedTitle",
+                    label = if (isIndian) "Find Official Indian Streaming" else "Find Official Streaming & Download",
+                    provider = if (isIndian) "JustWatch India" else "JustWatch",
+                    url = "https://www.justwatch.com/${if (isIndian) "in" else "us"}/search?q=$encodedTitle",
                     supportsDownload = true,
                 )
             )
@@ -704,13 +1077,6 @@ class MediaCatalogRepository(
             .filter { it.isNotBlank() }
         val combinedGenres = (baseGenres + listOfNotNull(extraGenre?.takeIf { it.isNotBlank() }))
             .distinct()
-
-        val inferredLanguage = inferLanguage(
-            hint = languageHint,
-            genreText = primaryGenreName.orEmpty(),
-            titleText = name,
-            descriptionText = storylineText,
-        )
 
         val computedPopularity = popularityHint +
             (if (!previewUrl.isNullOrBlank()) 4.0 else 0.0) +
@@ -740,6 +1106,7 @@ class MediaCatalogRepository(
             releaseDateIso = isoDate,
             popularityScore = computedPopularity,
             language = inferredLanguage,
+            region = if (isIndian) "India" else null,
         )
     }
 
@@ -756,6 +1123,10 @@ class MediaCatalogRepository(
             genreText.contains("Telugu", ignoreCase = true) || combined.contains("telugu") -> "Telugu"
             genreText.contains("Malayalam", ignoreCase = true) -> "Malayalam"
             genreText.contains("Kannada", ignoreCase = true) -> "Kannada"
+            genreText.contains("Bengali", ignoreCase = true) || combined.contains("bengali") -> "Bengali"
+            genreText.contains("Marathi", ignoreCase = true) || combined.contains("marathi") -> "Marathi"
+            genreText.contains("Punjabi", ignoreCase = true) || combined.contains("punjabi") -> "Punjabi"
+            genreText.contains("Gujarati", ignoreCase = true) || combined.contains("gujarati") -> "Gujarati"
             genreText.contains("Korean", ignoreCase = true) -> "Korean"
             genreText.contains("Anime", ignoreCase = true) || genreText.contains("Japanese", ignoreCase = true) -> "Japanese"
             hint.isNotBlank() && !hint.equals("All", ignoreCase = true) -> hint
@@ -774,6 +1145,17 @@ class MediaCatalogRepository(
         }
         val encodedQuery = Uri.encode("$showName $year official trailer")
         val encodedTitle = Uri.encode(showName)
+        val showLanguage = language?.trim()?.takeIf { it.isNotBlank() } ?: "English"
+        val isIndianShow = showLanguage in CatalogTaxonomy.INDIAN_LANGUAGES ||
+            cleanStory.contains("india", ignoreCase = true) ||
+            cleanStory.contains("mumbai", ignoreCase = true) ||
+            cleanStory.contains("delhi", ignoreCase = true) ||
+            networkName.orEmpty().contains("Hotstar", ignoreCase = true) ||
+            networkName.orEmpty().contains("Sony", ignoreCase = true) ||
+            networkName.orEmpty().contains("ZEE", ignoreCase = true) ||
+            networkName.orEmpty().contains("Colors", ignoreCase = true) ||
+            networkName.orEmpty().contains("Doordarshan", ignoreCase = true) ||
+            networkName.orEmpty().contains("MX", ignoreCase = true)
 
         val watchLinks = buildList {
             val primaryUrl = officialSite?.takeIf { it.isNotBlank() }
@@ -789,11 +1171,31 @@ class MediaCatalogRepository(
                     )
                 )
             }
+            if (isIndianShow) {
+                add(
+                    WatchLink(
+                        label = "Free Indian Series on MX Player",
+                        provider = "MX Player",
+                        url = "https://www.mxplayer.in/",
+                        supportsDownload = true,
+                        isFree = true,
+                    )
+                )
+                add(
+                    WatchLink(
+                        label = "Free Shows on WAVES (Prasar Bharati)",
+                        provider = "Prasar Bharati · WAVES",
+                        url = "https://www.wavespb.com/",
+                        supportsDownload = false,
+                        isFree = true,
+                    )
+                )
+            }
             add(
                 WatchLink(
-                    label = "Find Official Streaming & Download",
-                    provider = "JustWatch",
-                    url = "https://www.justwatch.com/us/search?q=$encodedTitle",
+                    label = if (isIndianShow) "Find Official Indian Streaming" else "Find Official Streaming & Download",
+                    provider = if (isIndianShow) "JustWatch India" else "JustWatch",
+                    url = "https://www.justwatch.com/${if (isIndianShow) "in" else "us"}/search?q=$encodedTitle",
                     supportsDownload = true,
                 )
             )
@@ -810,7 +1212,6 @@ class MediaCatalogRepository(
         }
 
         val score = (rating?.average ?: 6.8) * 9.5 + (weight ?: 60) * 0.6
-        val showLanguage = language?.trim()?.takeIf { it.isNotBlank() } ?: "English"
 
         return MediaItem(
             id = "tv_$id",
@@ -834,6 +1235,7 @@ class MediaCatalogRepository(
             releaseDateIso = isoDate,
             popularityScore = score,
             language = showLanguage,
+            region = if (isIndianShow) "India" else null,
         )
     }
 
@@ -861,5 +1263,6 @@ class MediaCatalogRepository(
 
     private companion object {
         const val TAG = "MediaCatalogRepo"
+        val SAFE_ARCHIVE_ID_REGEX = Regex("^[a-zA-Z0-9._-]{2,180}$")
     }
 }

@@ -120,6 +120,22 @@ fun DiscoverScreen(
         applyFilters(discoveryState.allTimePopular).take(30)
     }
 
+    val filteredFreeToStream = remember(
+        discoveryState.freeToStream,
+        discoveryState.selectedGenre,
+        discoveryState.selectedLanguage,
+    ) {
+        applyFilters(discoveryState.freeToStream).take(30)
+    }
+
+    val filteredIndianCinema = remember(
+        discoveryState.indianCinema,
+        discoveryState.selectedGenre,
+        discoveryState.selectedLanguage,
+    ) {
+        applyFilters(discoveryState.indianCinema).take(35)
+    }
+
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
@@ -470,7 +486,61 @@ fun DiscoverScreen(
                 }
             }
 
-            // 4. Personalized Recommendations Rail (below the 3 primary tiers)
+            // 4. FREE STREAM & DOWNLOAD (In-App Iframe Player)
+            if (filteredFreeToStream.isNotEmpty()) {
+                item {
+                    EditorialSectionHeader(
+                        title = "Free Stream & Download",
+                        subtitle = "Legal archival films & free series with in-app iframe player",
+                        modifier = Modifier.padding(horizontal = 20.dp),
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 20.dp),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        items(filteredFreeToStream, key = { "free_${it.id}" }) { media ->
+                            MediaPosterCard(
+                                media = media,
+                                badgeText = if (!media.iframeEmbedUrl.isNullOrBlank()) "FREE IFRAME" else "FREE",
+                                onClick = { onMediaClick(media.id) },
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(26.dp))
+                }
+            }
+
+            // 5. INDIAN MOVIES & TV SHOWS
+            if (filteredIndianCinema.isNotEmpty()) {
+                item {
+                    EditorialSectionHeader(
+                        title = "Indian Movies & TV Shows",
+                        subtitle = "Hindi, Tamil, Telugu, Malayalam, Kannada, Bengali, Marathi & Punjabi",
+                        modifier = Modifier.padding(horizontal = 20.dp),
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 20.dp),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        items(filteredIndianCinema, key = { "india_${it.id}" }) { media ->
+                            MediaPosterCard(
+                                media = media,
+                                badgeText = when {
+                                    !media.iframeEmbedUrl.isNullOrBlank() -> "FREE STREAM"
+                                    media.language.isNotBlank() -> media.language.uppercase(Locale.US)
+                                    else -> "INDIA"
+                                },
+                                onClick = { onMediaClick(media.id) },
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(26.dp))
+                }
+            }
+
+            // 6. Personalized Recommendations Rail (below primary tiers)
             if (recommendations.isNotEmpty() && discoveryState.selectedGenre == "All" && discoveryState.selectedLanguage == "All") {
                 item {
                     EditorialSectionHeader(

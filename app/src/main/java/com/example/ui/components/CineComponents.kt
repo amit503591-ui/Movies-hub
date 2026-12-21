@@ -285,20 +285,34 @@ fun MediaPosterCard(
                 }
             }
 
-            if (!media.officialTrailerStreamUrl.isNullOrBlank()) {
+            if (!media.officialTrailerStreamUrl.isNullOrBlank() || !media.iframeEmbedUrl.isNullOrBlank()) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .padding(8.dp)
                         .size(26.dp)
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.92f)),
+                        .background(
+                            if (!media.iframeEmbedUrl.isNullOrBlank()) {
+                                MaterialTheme.colorScheme.tertiary.copy(alpha = 0.94f)
+                            } else {
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.92f)
+                            }
+                        ),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = Icons.Filled.PlayArrow,
-                        contentDescription = "Official trailer available",
-                        tint = MaterialTheme.colorScheme.onPrimary,
+                        contentDescription = if (!media.iframeEmbedUrl.isNullOrBlank()) {
+                            "Free in-app stream available"
+                        } else {
+                            "Official trailer available"
+                        },
+                        tint = if (!media.iframeEmbedUrl.isNullOrBlank()) {
+                            MaterialTheme.colorScheme.onTertiary
+                        } else {
+                            MaterialTheme.colorScheme.onPrimary
+                        },
                         modifier = Modifier.size(16.dp),
                     )
                 }

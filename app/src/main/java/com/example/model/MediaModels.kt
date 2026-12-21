@@ -42,6 +42,8 @@ data class WatchLink(
     val provider: String,
     val url: String,
     val supportsDownload: Boolean = true,
+    val isFree: Boolean = false,
+    val isDirectDownload: Boolean = false,
 )
 
 data class MediaItem(
@@ -60,12 +62,15 @@ data class MediaItem(
     val directorOrNetwork: String? = null,
     val officialTrailerStreamUrl: String? = null,
     val officialTrailerYoutubeUrl: String = "",
+    val iframeEmbedUrl: String? = null,
+    val freeSourceBadge: String? = null,
     val officialWatchLinks: List<WatchLink> = emptyList(),
     val cast: List<CastMember> = emptyList(),
     val statusLabel: String? = null,
     val releaseDateIso: String? = null,
     val popularityScore: Double = 0.0,
     val language: String = "English",
+    val region: String? = null,
 )
 
 data class LanguageOption(
@@ -82,6 +87,7 @@ object CatalogTaxonomy {
         "Animation",
         "Anime",
         "Biography",
+        "Classic",
         "Comedy",
         "Crime",
         "Documentary",
@@ -92,6 +98,7 @@ object CatalogTaxonomy {
         "Horror",
         "Music",
         "Mystery",
+        "Mythology",
         "Romance",
         "Sci-Fi",
         "Sports",
@@ -100,14 +107,30 @@ object CatalogTaxonomy {
         "Western",
     )
 
+    val INDIAN_LANGUAGES: Set<String> = setOf(
+        "Hindi",
+        "Tamil",
+        "Telugu",
+        "Malayalam",
+        "Kannada",
+        "Bengali",
+        "Marathi",
+        "Punjabi",
+        "Gujarati",
+    )
+
     val ALL_LANGUAGES: List<LanguageOption> = listOf(
         LanguageOption(name = "All", itunesCountry = "US", searchTerm = ""),
-        LanguageOption(name = "English", itunesCountry = "US", searchTerm = "english"),
         LanguageOption(name = "Hindi", itunesCountry = "IN", searchTerm = "hindi"),
         LanguageOption(name = "Tamil", itunesCountry = "IN", searchTerm = "tamil"),
         LanguageOption(name = "Telugu", itunesCountry = "IN", searchTerm = "telugu"),
         LanguageOption(name = "Malayalam", itunesCountry = "IN", searchTerm = "malayalam"),
         LanguageOption(name = "Kannada", itunesCountry = "IN", searchTerm = "kannada"),
+        LanguageOption(name = "Bengali", itunesCountry = "IN", searchTerm = "bengali"),
+        LanguageOption(name = "Marathi", itunesCountry = "IN", searchTerm = "marathi"),
+        LanguageOption(name = "Punjabi", itunesCountry = "IN", searchTerm = "punjabi"),
+        LanguageOption(name = "Gujarati", itunesCountry = "IN", searchTerm = "gujarati"),
+        LanguageOption(name = "English", itunesCountry = "US", searchTerm = "english"),
         LanguageOption(name = "Korean", itunesCountry = "KR", searchTerm = "korean"),
         LanguageOption(name = "Japanese", itunesCountry = "JP", searchTerm = "japanese"),
         LanguageOption(name = "Spanish", itunesCountry = "ES", searchTerm = "spanish"),
@@ -121,6 +144,17 @@ object CatalogTaxonomy {
         LanguageOption(name = "Russian", itunesCountry = "RU", searchTerm = "russian"),
         LanguageOption(name = "Thai", itunesCountry = "TH", searchTerm = "thai"),
     )
+
+    fun isIndianItem(item: MediaItem): Boolean {
+        if (item.region.equals("India", ignoreCase = true)) return true
+        return item.language in INDIAN_LANGUAGES ||
+            item.genres.any {
+                it.equals("Bollywood", ignoreCase = true) ||
+                    it.equals("Indian Cinema", ignoreCase = true) ||
+                    it.equals("Tollywood", ignoreCase = true) ||
+                    it.equals("Kollywood", ignoreCase = true)
+            }
+    }
 
     fun languageNames(): List<String> = ALL_LANGUAGES.map { it.name }
 

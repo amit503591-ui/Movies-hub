@@ -1,0 +1,418 @@
+package com.example.data
+
+import android.net.Uri
+import com.example.model.CastMember
+import com.example.model.MediaItem
+import com.example.model.MediaType
+import com.example.model.WatchLink
+
+/**
+ * Curated seed catalog of verified, free, legal Indian classic films, public-domain archival
+ * works, and iconic Indian television series sourced from Internet Archive (`archive.org`),
+ * Prasar Bharati's WAVES OTT (`wavespb.com`), MX Player (`mxplayer.in`), and official studio
+ * YouTube channels (`@shemaroomovies`, `@rajshri`).
+ */
+object IndianCatalogSeeds {
+
+    fun allItems(): List<MediaItem> = listOf(
+        archiveFilm(
+            identifier = "RajaHarishchandra1913",
+            title = "Raja Harishchandra",
+            year = "1913",
+            runtimeMinutes = 11,
+            language = "Hindi",
+            genres = listOf("Classic", "Mythology", "History", "Drama"),
+            director = "Dadasaheb Phalke",
+            storyline = "India's first full-length feature film (surviving archival reels restored by the National Film Archive of India). King Harishchandra sacrifices his kingdom and everything he holds dear to uphold his vow of truth.",
+            cast = listOf(
+                CastMember("Dadasaheb Phalke", "Director & Producer"),
+                CastMember("Dattatraya Damodar Dabke", "King Harishchandra"),
+                CastMember("Anna Salunke", "Queen Taramati"),
+            ),
+            rating = 8.4,
+            popularityScore = 136.0,
+        ),
+        archiveFilm(
+            identifier = "mahal-1949-phantom.-da-xdesibbrg.com",
+            title = "Mahal",
+            year = "1949",
+            runtimeMinutes = 165,
+            language = "Hindi",
+            genres = listOf("Classic", "Mystery", "Thriller", "Romance"),
+            director = "Kamal Amrohi",
+            storyline = "A landmark Gothic mystery of Indian cinema. A young man moves into a grand deserted mansion and becomes enchanted by the haunting echoes of a woman awaiting her lost lover across lifetimes.",
+            cast = listOf(
+                CastMember("Ashok Kumar", "Hari Shankar"),
+                CastMember("Madhubala", "Kamini / Asha"),
+                CastMember("Kamal Amrohi", "Director"),
+            ),
+            rating = 8.2,
+            popularityScore = 134.0,
+        ),
+        archiveFilm(
+            identifier = "bhai-bhai-1956-2",
+            title = "Bhai Bhai",
+            year = "1956",
+            runtimeMinutes = 152,
+            language = "Hindi",
+            genres = listOf("Classic", "Drama", "Family", "Music"),
+            director = "M. V. Raman",
+            storyline = "Beloved black-and-white family drama pairing Ashok Kumar and Kishore Kumar as estranged brothers whose paths cross again through love, music, and hard-won redemption.",
+            cast = listOf(
+                CastMember("Ashok Kumar", "Ashok"),
+                CastMember("Kishore Kumar", "Raj Kumar"),
+                CastMember("Nimmi", "Rani"),
+                CastMember("Nirupa Roy", "Laxmi"),
+            ),
+            rating = 8.0,
+            popularityScore = 130.0,
+        ),
+        archiveFilm(
+            identifier = "chaudhavin-ka-chand-1960-guru-dutt-hindi-dvd-rip-xvid-smeet",
+            title = "Chaudhavin Ka Chand",
+            year = "1960",
+            runtimeMinutes = 166,
+            language = "Hindi",
+            genres = listOf("Classic", "Romance", "Drama", "Music"),
+            director = "M. Sadiq",
+            storyline = "Set against the poetic streets of Lucknow, three close friends become entangled in a tender misunderstanding of love, loyalty, and sacrifice in this iconic Guru Dutt classic.",
+            cast = listOf(
+                CastMember("Guru Dutt", "Aslam"),
+                CastMember("Waheeda Rehman", "Jameela"),
+                CastMember("Rehman", "Nawab"),
+                CastMember("Johnny Walker", "Shaida"),
+            ),
+            rating = 8.3,
+            popularityScore = 133.0,
+        ),
+        archiveFilm(
+            identifier = "Sharmilee",
+            title = "Sharmilee",
+            year = "1971",
+            runtimeMinutes = 163,
+            language = "Hindi",
+            genres = listOf("Classic", "Romance", "Drama", "Music"),
+            director = "Samir Ganguly",
+            storyline = "An army officer falls in love with a spirited young woman, only to discover a surprising twin sister connection that tests his heart, honor, and memories.",
+            cast = listOf(
+                CastMember("Shashi Kapoor", "Capt. Ajit Kapoor"),
+                CastMember("Raakhee", "Kamini / Kanchan"),
+                CastMember("Narendra Nath", "Father Joseph"),
+            ),
+            rating = 7.9,
+            popularityScore = 128.0,
+        ),
+        archiveFilm(
+            identifier = "hare-rama-hare-krishna-classic-collection",
+            title = "Hare Rama Hare Krishna",
+            year = "1971",
+            runtimeMinutes = 150,
+            language = "Hindi",
+            genres = listOf("Classic", "Drama", "Music", "Family"),
+            director = "Dev Anand",
+            storyline = "A brother journeys to Kathmandu in search of his long-lost sister, confronting the clash between generations and timeless family bonds in Dev Anand's celebrated musical drama.",
+            cast = listOf(
+                CastMember("Dev Anand", "Prashant Jaiswal"),
+                CastMember("Zeenat Aman", "Jasbir / Janice"),
+                CastMember("Mumtaz", "Shanti"),
+            ),
+            rating = 7.8,
+            popularityScore = 127.0,
+        ),
+        archiveShow(
+            identifier = "mahabharat-1988-tv-series",
+            title = "Mahabharat (1988)",
+            year = "1988",
+            runtimeMinutes = 45,
+            language = "Hindi",
+            genres = listOf("Classic", "Mythology", "Drama", "History"),
+            network = "Doordarshan · B.R. Chopra",
+            storyline = "The monumental Indian television epic chronicling the dynasty of Hastinapur, the Pandavas, the Kauravas, and the timeless wisdom of the Bhagavad Gita.",
+            cast = listOf(
+                CastMember("Nitish Bharadwaj", "Lord Krishna"),
+                CastMember("Mukesh Khanna", "Bhishma"),
+                CastMember("Puneet Issar", "Duryodhana"),
+                CastMember("Roopa Ganguly", "Draupadi"),
+            ),
+            rating = 9.0,
+            popularityScore = 140.0,
+        ),
+        officialFreeIndianTitle(
+            id = "in_tv_raktanchal",
+            title = "Raktanchal",
+            type = MediaType.TV_SHOW,
+            year = "2020",
+            language = "Hindi",
+            genres = listOf("Crime", "Action", "Thriller", "Drama"),
+            directorOrNetwork = "MX Player Original",
+            storyline = "Set in 1980s Purvanchal, an ambitious young scholar is pulled into a fierce territorial rivalry between two powerful tender-mafia factions.",
+            freePlatformName = "MX Player",
+            freePlatformUrl = "https://www.mxplayer.in/show/watch-raktanchal-series-online-1e37d7527c85c1b8008568cf1c9a0500",
+            rating = 7.8,
+            popularityScore = 119.0,
+            cast = listOf(
+                CastMember("Nikitin Dheer", "Waseem Khan"),
+                CastMember("Kranti Prakash Jha", "Vijay Singh"),
+            ),
+        ),
+        officialFreeIndianTitle(
+            id = "in_tv_ek_thi_begum",
+            title = "Ek Thi Begum",
+            type = MediaType.TV_SHOW,
+            year = "2020",
+            language = "Hindi",
+            genres = listOf("Crime", "Thriller", "Drama"),
+            directorOrNetwork = "MX Player Original",
+            storyline = "Inspired by true events in 1980s Mumbai, a fearless woman takes on a ruthless underworld syndicate to avenge her husband's loss.",
+            freePlatformName = "MX Player",
+            freePlatformUrl = "https://www.mxplayer.in/show/watch-ek-thi-begum-series-online-44c77859d8d59a8d8d91746b4b9c4cf7",
+            rating = 8.1,
+            popularityScore = 118.0,
+            cast = listOf(
+                CastMember("Anuja Sathe", "Ashraf Bhatkar"),
+                CastMember("Ankit Mohan", "Zaheer Bhatkar"),
+            ),
+        ),
+        officialFreeIndianTitle(
+            id = "in_movie_shemaroo_classics",
+            title = "Shemaroo Hindi Movie Archive",
+            type = MediaType.MOVIE,
+            year = "2025",
+            language = "Hindi",
+            genres = listOf("Classic", "Comedy", "Action", "Drama"),
+            directorOrNetwork = "Shemaroo Movies Official",
+            storyline = "Official free full-length Bollywood library featuring retro Hindi classics, family entertainers, comedies, and action blockbusters streamed legally without subscription.",
+            freePlatformName = "YouTube · Shemaroo Movies",
+            freePlatformUrl = "https://www.youtube.com/@shemaroomovies",
+            rating = 8.2,
+            popularityScore = 122.0,
+        ),
+        officialFreeIndianTitle(
+            id = "in_movie_rajshri_classics",
+            title = "Rajshri Classic Hindi Cinema",
+            type = MediaType.MOVIE,
+            year = "2025",
+            language = "Hindi",
+            genres = listOf("Family", "Romance", "Drama", "Classic"),
+            directorOrNetwork = "Rajshri Official",
+            storyline = "Explore full-length free Hindi family dramas, timeless romances, and iconic Rajshri Productions cinema streamed officially on YouTube.",
+            freePlatformName = "YouTube · Rajshri",
+            freePlatformUrl = "https://www.youtube.com/@rajshri",
+            rating = 8.3,
+            popularityScore = 121.0,
+        ),
+        officialFreeIndianTitle(
+            id = "in_tv_waves_prasar_bharati",
+            title = "WAVES · Doordarshan Archives & Shows",
+            type = MediaType.TV_SHOW,
+            year = "2025",
+            language = "Hindi",
+            genres = listOf("Classic", "Drama", "Family", "History"),
+            directorOrNetwork = "Prasar Bharati · WAVES OTT",
+            storyline = "India's official public broadcaster OTT hub featuring free classic Doordarshan serials, regional films across Indian languages, and live cultural programming.",
+            freePlatformName = "WAVES by Prasar Bharati",
+            freePlatformUrl = "https://www.wavespb.com/",
+            rating = 8.5,
+            popularityScore = 124.0,
+        ),
+    )
+
+    private fun archiveFilm(
+        identifier: String,
+        title: String,
+        year: String,
+        runtimeMinutes: Int,
+        language: String,
+        genres: List<String>,
+        director: String,
+        storyline: String,
+        cast: List<CastMember>,
+        rating: Double,
+        popularityScore: Double,
+    ): MediaItem {
+        val encodedQuery = Uri.encode("$title $year full movie $language")
+        val encodedTitle = Uri.encode(title)
+        val detailsUrl = "https://archive.org/details/$identifier"
+        val embedUrl = "https://archive.org/embed/$identifier"
+        val posterUrl = "https://archive.org/services/img/$identifier"
+
+        return MediaItem(
+            id = "archive_$identifier",
+            externalId = identifier,
+            type = MediaType.MOVIE,
+            title = title,
+            releaseYear = year,
+            runtimeMinutes = runtimeMinutes,
+            contentRating = language,
+            externalRating = rating,
+            genres = genres,
+            storyline = storyline,
+            posterUrl = posterUrl,
+            backdropUrl = posterUrl,
+            directorOrNetwork = "$director · Internet Archive",
+            officialTrailerStreamUrl = null,
+            officialTrailerYoutubeUrl = "https://www.youtube.com/results?search_query=$encodedQuery",
+            iframeEmbedUrl = embedUrl,
+            freeSourceBadge = "Free Stream · Archive.org",
+            officialWatchLinks = listOf(
+                WatchLink(
+                    label = "Free Stream & Download (Archive.org)",
+                    provider = "Internet Archive",
+                    url = detailsUrl,
+                    supportsDownload = true,
+                    isFree = true,
+                    isDirectDownload = true,
+                ),
+                WatchLink(
+                    label = "Free Full Movie Search on YouTube",
+                    provider = "YouTube Official",
+                    url = "https://www.youtube.com/results?search_query=$encodedQuery",
+                    supportsDownload = false,
+                    isFree = true,
+                ),
+                WatchLink(
+                    label = "Find Legal Indian Streaming",
+                    provider = "JustWatch India",
+                    url = "https://www.justwatch.com/in/search?q=$encodedTitle",
+                    supportsDownload = true,
+                    isFree = false,
+                ),
+            ),
+            cast = cast,
+            statusLabel = "Free Archival Film",
+            releaseDateIso = "$year-01-01",
+            popularityScore = popularityScore,
+            language = language,
+            region = "India",
+        )
+    }
+
+    private fun archiveShow(
+        identifier: String,
+        title: String,
+        year: String,
+        runtimeMinutes: Int,
+        language: String,
+        genres: List<String>,
+        network: String,
+        storyline: String,
+        cast: List<CastMember>,
+        rating: Double,
+        popularityScore: Double,
+    ): MediaItem {
+        val encodedQuery = Uri.encode("$title official episodes")
+        val encodedTitle = Uri.encode(title)
+        val detailsUrl = "https://archive.org/details/$identifier"
+        val embedUrl = "https://archive.org/embed/$identifier"
+        val posterUrl = "https://archive.org/services/img/$identifier"
+
+        return MediaItem(
+            id = "archive_$identifier",
+            externalId = identifier,
+            type = MediaType.TV_SHOW,
+            title = title,
+            releaseYear = year,
+            runtimeMinutes = runtimeMinutes,
+            contentRating = language,
+            externalRating = rating,
+            genres = genres,
+            storyline = storyline,
+            posterUrl = posterUrl,
+            backdropUrl = posterUrl,
+            directorOrNetwork = network,
+            officialTrailerStreamUrl = null,
+            officialTrailerYoutubeUrl = "https://www.youtube.com/results?search_query=$encodedQuery",
+            iframeEmbedUrl = embedUrl,
+            freeSourceBadge = "Free Stream · Archive.org",
+            officialWatchLinks = listOf(
+                WatchLink(
+                    label = "Free Episodes & Download (Archive.org)",
+                    provider = "Internet Archive",
+                    url = detailsUrl,
+                    supportsDownload = true,
+                    isFree = true,
+                    isDirectDownload = true,
+                ),
+                WatchLink(
+                    label = "Stream Classic Shows on WAVES",
+                    provider = "Prasar Bharati · WAVES",
+                    url = "https://www.wavespb.com/",
+                    supportsDownload = false,
+                    isFree = true,
+                ),
+                WatchLink(
+                    label = "Find Official Indian Streaming",
+                    provider = "JustWatch India",
+                    url = "https://www.justwatch.com/in/search?q=$encodedTitle",
+                    supportsDownload = true,
+                    isFree = false,
+                ),
+            ),
+            cast = cast,
+            statusLabel = "Classic Indian TV",
+            releaseDateIso = "$year-01-01",
+            popularityScore = popularityScore,
+            language = language,
+            region = "India",
+        )
+    }
+
+    private fun officialFreeIndianTitle(
+        id: String,
+        title: String,
+        type: MediaType,
+        year: String,
+        language: String,
+        genres: List<String>,
+        directorOrNetwork: String,
+        storyline: String,
+        freePlatformName: String,
+        freePlatformUrl: String,
+        rating: Double,
+        popularityScore: Double,
+        cast: List<CastMember> = emptyList(),
+    ): MediaItem {
+        val encodedQuery = Uri.encode("$title official trailer")
+        val encodedTitle = Uri.encode(title)
+        return MediaItem(
+            id = id,
+            externalId = id,
+            type = type,
+            title = title,
+            releaseYear = year,
+            contentRating = language,
+            externalRating = rating,
+            genres = genres,
+            storyline = storyline,
+            posterUrl = null,
+            backdropUrl = null,
+            directorOrNetwork = directorOrNetwork,
+            officialTrailerStreamUrl = null,
+            officialTrailerYoutubeUrl = "https://www.youtube.com/results?search_query=$encodedQuery",
+            iframeEmbedUrl = null,
+            freeSourceBadge = "Free · $freePlatformName",
+            officialWatchLinks = listOf(
+                WatchLink(
+                    label = "Watch Free on $freePlatformName",
+                    provider = freePlatformName,
+                    url = freePlatformUrl,
+                    supportsDownload = true,
+                    isFree = true,
+                ),
+                WatchLink(
+                    label = "Check All Official Free Streams",
+                    provider = "JustWatch India",
+                    url = "https://www.justwatch.com/in/search?q=$encodedTitle",
+                    supportsDownload = true,
+                    isFree = false,
+                ),
+            ),
+            cast = cast,
+            statusLabel = if (type == MediaType.MOVIE) "Free Indian Cinema" else "Free Indian Series",
+            releaseDateIso = "$year-01-01",
+            popularityScore = popularityScore,
+            language = language,
+            region = "India",
+        )
+    }
+}

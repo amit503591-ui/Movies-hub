@@ -51,6 +51,8 @@ data class DiscoveryUiState(
     val isYearLoading: Boolean = false,
     val isFilterLoading: Boolean = false,
     val allTimePopular: List<MediaItem> = emptyList(),
+    val indianCinema: List<MediaItem> = emptyList(),
+    val freeToStream: List<MediaItem> = emptyList(),
     val selectedGenre: String = "All",
     val availableGenres: List<String> = CatalogTaxonomy.ALL_GENRES,
     val selectedLanguage: String = "All",
@@ -214,6 +216,8 @@ class CineVaultViewModel(
                     isYearLoading = false,
                     isFilterLoading = false,
                     allTimePopular = feed.allTimePopular,
+                    indianCinema = feed.indianCinema,
+                    freeToStream = feed.freeToStream,
                     selectedGenre = "All",
                     availableGenres = mergedGenres,
                     selectedLanguage = "All",
@@ -264,6 +268,8 @@ class CineVaultViewModel(
                         popularByYear = updatedFeed.popularByYear,
                         availableYears = updatedFeed.availableYears,
                         allTimePopular = updatedFeed.allTimePopular,
+                        indianCinema = updatedFeed.indianCinema,
+                        freeToStream = updatedFeed.freeToStream,
                         isFilterLoading = false,
                     )
                 }
@@ -298,6 +304,8 @@ class CineVaultViewModel(
                             popularByYear = updatedFeed.popularByYear,
                             availableYears = updatedFeed.availableYears,
                             allTimePopular = updatedFeed.allTimePopular,
+                            indianCinema = updatedFeed.indianCinema,
+                            freeToStream = updatedFeed.freeToStream,
                             isYearLoading = false,
                         )
                     }

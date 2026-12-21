@@ -66,18 +66,18 @@ import com.example.ui.theme.StarGold
 import java.util.Locale
 
 private val QuickSearchSuggestions = listOf(
-    "Inception",
+    "Raja Harishchandra",
+    "Mahal",
+    "Chaudhavin Ka Chand",
+    "Mahabharat",
     "RRR",
-    "Parasite",
-    "Breaking Bad",
-    "Squid Game",
-    "Spirited Away",
-    "Money Heist",
     "3 Idiots",
-    "Dune",
-    "Dark",
-    "Stranger Things",
-    "Attack on Titan",
+    "Mirzapur",
+    "Panchayat",
+    "Kantara",
+    "Drishyam",
+    "Inception",
+    "Breaking Bad",
 )
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -488,10 +488,11 @@ private fun SearchResultCard(
                         modifier = Modifier.size(15.dp),
                     )
                     Text(
-                        text = if (!media.officialTrailerStreamUrl.isNullOrBlank()) {
-                            "Official Trailer & Watch Link"
-                        } else {
-                            "Official Links & Cast"
+                        text = when {
+                            !media.iframeEmbedUrl.isNullOrBlank() -> "Free In-App Iframe Stream & Download"
+                            media.officialWatchLinks.any { it.isFree } -> "Free Legal Stream & Official Links"
+                            !media.officialTrailerStreamUrl.isNullOrBlank() -> "Official Trailer & Watch Link"
+                            else -> "Official Links & Cast"
                         },
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.secondary,
